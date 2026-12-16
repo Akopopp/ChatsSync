@@ -42,6 +42,11 @@ export const useFileUpload = ({ inbox, attachFile, isPrivateNote = false }) => {
       return installationLimit;
     }
 
+    // WhatsApp Cloud videos above 16 MB are compressed on the server
+    if (inbox?.provider === 'whatsapp_cloud' && mime?.startsWith('video/')) {
+      return installationLimit;
+    }
+
     const channelLimit = getMaxUploadSizeByChannel({
       channelType,
       medium: inbox?.medium, // e.g. 'sms' | 'whatsapp' | etc.

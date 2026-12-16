@@ -118,6 +118,7 @@ class Whatsapp::Providers::WhatsappCloudService < Whatsapp::Providers::BaseServi
     attachment = message.attachments.first
     normalize_opus_content_type(attachment)
     type = %w[image audio video].include?(attachment.file_type) ? attachment.file_type : 'document'
+    type = 'document' if type == 'video' && !Whatsapp::VideoCompressorService.new(attachment: attachment).perform
     type_content = build_attachment_content(type, attachment, message)
     response = HTTParty.post(
       "#{phone_id_path('v24.0')}/messages",

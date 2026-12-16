@@ -14,6 +14,7 @@ import { BUS_EVENTS } from 'shared/constants/busEvents';
 import MessageFormatter from 'shared/helpers/MessageFormatter.js';
 import AudioChip from 'next/message/chips/Audio.vue';
 import AudioRecorder from 'dashboard/components/widgets/WootWriter/AudioRecorder.vue';
+import Auth from 'dashboard/api/auth';
 
 const props = defineProps({
   conversationId: { type: [String, Number], default: 0 },
@@ -1474,16 +1475,18 @@ const goSettings = () => {
   router.push({ name: 'general_settings_index', params: { accountId: accountId.value } });
 };
 
+// Server session khatam karo, warna /app/login wapas dashboard par bhej deta hai
 const doLogout = () => {
   hmenu.value = false;
-  const go = () => {
+  Auth.logout().catch(() => {
     window.location.href = '/app/login';
-  };
-  if (!has('logout')) {
-    go();
-    return;
-  }
-  safeD('logout').then(go).catch(go);
+  });
+};
+
+// Theme Sidebar.vue mein ek hi jagah se lagti hai
+const toggleTheme = () => {
+  hmenu.value = false;
+  window.dispatchEvent(new CustomEvent('chatssync:toggle-theme'));
 };
 const labelsList = useMapGetter('labels/getLabels');
 
@@ -3041,6 +3044,10 @@ watch(
             </span>
           </div>
           <hr />
+          <div class="cs-mi" @click="toggleTheme">
+            <span :class="isLight ? 'i-lucide-moon' : 'i-lucide-sun'" />
+            <span>{{ isLight ? 'Dark mode' : 'Light mode' }}</span>
+          </div>
           <div class="cs-mi" @click="goSettings">
             <span class="i-lucide-settings" /><span>Settings</span>
           </div>

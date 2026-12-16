@@ -183,6 +183,7 @@ const toggleTheme = () => {
 
 onMounted(() => {
   window.addEventListener('chatssync:toggle-rail', onRailToggle);
+  window.addEventListener('chatssync:toggle-theme', toggleTheme);
   store.dispatch('labels/get');
   store.dispatch('inboxes/get');
   store.dispatch('notifications/unReadCount');
@@ -213,6 +214,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   window.removeEventListener('chatssync:toggle-rail', onRailToggle);
+  window.removeEventListener('chatssync:toggle-theme', toggleTheme);
   if (themeObs) {
     themeObs.disconnect();
     themeObs = null;
