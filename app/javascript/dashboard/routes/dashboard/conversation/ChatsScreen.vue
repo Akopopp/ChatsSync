@@ -1001,7 +1001,6 @@ const tAct = (name, arg) => {
     applyLabels(c, next).catch(() => toast('Could not update labels', 'err'));
   } else if (name === 'mute') {
     const m = !isMuted(c);
-    d(m ? 'muteConversation' : 'unmuteConversation', c.id);
     setAttr(c, { cs_muted: m });
     muted.value = { ...muted.value, [c.id]: m };
     saveLS('mute', muted.value);
@@ -2276,7 +2275,6 @@ const act = (name, arg) => {
     muted.value = { ...muted.value, [c.id]: v };
     saveLS('mute', muted.value);
     setAttr(c, { cs_muted: v });
-    d(v ? 'muteConversation' : 'unmuteConversation', c.id);
     toast(v ? 'Chat muted' : 'Chat unmuted');
   } else if (name === 'pin') {
     const v = !isPinned(c);
@@ -2293,7 +2291,6 @@ const act = (name, arg) => {
     if (patch.cs_muted !== undefined) {
       muted.value = { ...muted.value, [c.id]: patch.cs_muted };
       saveLS('mute', muted.value);
-      d(patch.cs_muted ? 'muteConversation' : 'unmuteConversation', c.id);
     }
   } else if (name === 'copy') {
     copyText(
