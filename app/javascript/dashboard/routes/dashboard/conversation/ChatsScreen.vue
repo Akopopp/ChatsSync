@@ -2411,6 +2411,15 @@ const msgAct = (name, arg) => {
       toEmails: '',
       contentAttributes: { in_reply_to: m.id },
     }).then(scrollDown);
+  } else if (name === 'retry') {
+    const cid = currentChat.value?.id;
+    if (!cid) return;
+    req('post', `/conversations/${cid}/messages/${m.id}/retry`)
+      .then(() => {
+        toast('Sending again…');
+        safeD('getConversation', cid)?.catch?.(() => {});
+      })
+      .catch(() => toast('Could not resend message', 'err'));
   } else if (name === 'note') {
     isNote.value = true;
     draft.value = plain(m.content || '');
@@ -4435,6 +4444,13 @@ watch(
         </span>
       </div>
       <hr />
+      <div
+        v-if="mmenu.msg?.status === 'failed'"
+        class="cs-mi"
+        @click="msgAct('retry')"
+      >
+        <span class="i-lucide-refresh-cw" /><span>Try sending again</span>
+      </div>
       <div class="cs-mi" @click="msgAct('reply')">
         <span class="i-lucide-reply" /><span>Reply</span>
       </div>
