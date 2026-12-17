@@ -1,0 +1,234 @@
+<% content_for(:title) do %>
+  Clients
+<% end %>
+
+<%
+  badge = {
+    'active' => ['Active', 'bg-green-100 text-green-800'],
+    'expiring' => ['Expiring soon', 'bg-amber-100 text-amber-800'],
+    'expired' => ['Expired', 'bg-red-100 text-red-700'],
+    'suspended' => ['Suspended', 'bg-slate-200 text-slate-700'],
+    'no_plan' => ['No plan', 'bg-blue-50 text-blue-700']
+  }
+  rs = ->(n) { n.present? ? "Rs #{number_with_delimiter(n)}" : '—' }
+  max_day = [@daily_messages.map(&:last).max.to_i, 1].max
+%>
+
+<header class="main-content__header flex-wrap gap-2" role="banner">
+  <h1 class="main-content__page-title" id="page-title"><%= content_for(:title) %></h1>
+</header>
+
+<section class="main-content__body">
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+    <% [
+      ['Total clients', @summary[:total], 'all'],
+      ['Active (paid)', @summary[:active], 'paid'],
+      ['Expiring in 7 days', @summary[:expiring], 'expiring'],
+      ['Expired', @summary[:expired], 'expired'],
+      ['Suspended', @summary[:suspended], 'suspended'],
+      ['No plan / trial', @summary[:no_plan], 'no_plan'],
+      ['Monthly income (approx.)', rs.call(@summary[:monthly_income]), 'paid'],
+      ['Messages, last 7 days', number_with_delimiter(@summary[:messages_week]), 'all']
+    ].each do |label, value, filter| %>
+      <button type="button" data-filter-card="<%= filter %>"
+              class="text-left rounded-lg border border-slate-200 bg-white px-4 py-3 hover:border-slate-400">
+        <div class="text-xs text-slate-500"><%= label %></div>
+        <div class="text-xl font-semibold text-slate-900 mt-1"><%= value %></div>
+      </button>
+    <% end %>
+  </div>
+
+  <div class="rounded-lg border border-slate-200 bg-white px-4 py-3 mb-5">
+    <div class="text-xs text-slate-500 mb-2">Messages per day, last 14 days (all clients)</div>
+    <div class="flex items-end gap-1 h-24">
+      <% @daily_messages.each do |day, count| %>
+        <div class="flex-1 flex flex-col items-center justify-end h-full" title="<%= day.strftime('%d %b') %>: <%= count %>">
+          <div class="w-full rounded-t bg-blue-500" style="height: <%= (count * 100.0 / max_day).round %>%"></div>
+          <div class="text-[10px] text-slate-400 mt-1"><%= day.strftime('%d') %></div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2 mb-3">
+    <input id="client-search" type="search" placeholder="Search name, email, number…"
+           class="flex-1 min-w-[200px] rounded-md border border-slate-300 px-3 py-2 text-sm" />
+    <% [['all', 'All'], ['paid', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'],
+        ['no_plan', 'No plan'], ['suspended', 'Suspended'], ['inactive', 'No messages 7 days']].each do |key, label| %>
+      <button type="button" data-filter="<%= key %>"
+              class="client-filter rounded-full border border-slate-300 px-3 py-1 text-xs text-slate-700"><%= label %></button>
+    <% end %>
+  </div>
+
+  <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <table class="min-w-[1100px] w-full text-sm">
+      <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+        <tr>
+          <% [['name', 'Client'], ['', 'WhatsApp'], ['plan', 'Plan'], ['price', 'Price'], ['days', 'Expiry'],
+              ['state', 'Status'], ['week', '7-day msgs'], ['last', 'Last message'], ['ai', 'AI this month'], ['joined', 'Joined'], ['', '']].each do |key, label| %>
+            <th class="px-3 py-2 font-medium whitespace-nowrap <%= 'cursor-pointer select-none hover:text-slate-900' if key.present? %>"
+                <%= "data-sort=#{key}" if key.present? %>><%= label %><% if key.present? %> <span class="sort-arrow"></span><% end %></th>
+          <% end %>
+        </tr>
+      </thead>
+      <tbody id="client-rows">
+        <% @clients.each do |c| %>
+          <% a = c[:account] %>
+          <% label, klass = badge[c[:state]] %>
+          <tr id="client-<%= a.id %>" class="client-row border-t border-slate-100 hover:bg-slate-50 align-top"
+              data-search="<%= [a.name, c[:owner]&.name, c[:owner]&.email, c[:phone], *c[:numbers], a.id].compact.join(' ').downcase %>"
+              data-state="<%= c[:state] %>"
+              data-inactive="<%= c[:messages_week].zero? %>"
+              data-name="<%= a.name.downcase %>"
+              data-plan="<%= a.plan&.name.to_s.downcase %>"
+              data-price="<%= c[:price].to_i %>"
+              data-days="<%= c[:days_left] || 99_999 %>"
+              data-week="<%= c[:messages_week] %>"
+              data-last="<%= c[:last_message].to_i %>"
+              data-ai="<%= c[:ai_used] %>"
+              data-joined="<%= a.created_at.to_i %>">
+            <td class="px-3 py-2">
+              <%= link_to a.name, super_admin_account_path(a), class: 'font-medium text-slate-900 hover:underline' %>
+              <div class="text-xs text-slate-500"><%= c[:owner]&.name %> · #<%= a.id %></div>
+              <div class="text-xs text-slate-500"><%= c[:owner]&.email %></div>
+              <% if c[:phone].present? %><div class="text-xs text-slate-700">📞 <%= c[:phone] %></div><% end %>
+              <% if c[:notes].present? %><div class="mt-1 max-w-[220px] text-xs text-slate-600 italic"><%= c[:notes] %></div><% end %>
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap text-xs text-slate-700">
+              <%= c[:numbers].compact.presence&.join(', ') || '—' %>
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap"><%= a.plan&.name || '—' %></td>
+            <td class="px-3 py-2 whitespace-nowrap">
+              <%= rs.call(c[:price]) %>
+              <% if c[:custom_price] %><span class="ml-1 rounded bg-purple-100 px-1.5 text-[10px] text-purple-700">custom</span><% end %>
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap">
+              <% if a.plan_ends_at %>
+                <div><%= a.plan_ends_at.in_time_zone(Plan::TIMEZONE).strftime('%d %b %Y') %></div>
+                <div class="text-xs <%= c[:days_left].to_i < 0 ? 'text-red-600' : c[:days_left].to_i <= 7 ? 'text-amber-600' : 'text-slate-500' %>">
+                  <%= c[:days_left].to_i < 0 ? "#{-c[:days_left]} days ago" : "#{c[:days_left]} days left" %>
+                </div>
+              <% else %>—<% end %>
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap"><span class="rounded-full px-2 py-0.5 text-xs <%= klass %>"><%= label %></span></td>
+            <td class="px-3 py-2 whitespace-nowrap"><%= number_with_delimiter(c[:messages_week]) %></td>
+            <td class="px-3 py-2 whitespace-nowrap text-xs text-slate-600">
+              <%= c[:last_message] ? "#{time_ago_in_words(c[:last_message])} ago" : 'over 90 days' %>
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap"><%= c[:ai_used] %><%= " / #{c[:ai_limit]}" if c[:ai_limit].present? %></td>
+            <td class="px-3 py-2 whitespace-nowrap text-xs text-slate-600"><%= a.created_at.strftime('%d %b %Y') %></td>
+            <td class="px-3 py-2 whitespace-nowrap">
+              <button type="button" data-edit="<%= a.id %>" class="rounded-md border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100">Edit</button>
+            </td>
+          </tr>
+          <tr id="edit-<%= a.id %>" class="edit-row hidden bg-slate-50">
+            <td colspan="11" class="px-3 py-3">
+              <%= form_with url: super_admin_client_path(a), method: :patch, scope: :client, local: true,
+                            class: 'grid grid-cols-2 md:grid-cols-4 gap-3 items-end' do |f| %>
+                <label class="text-xs text-slate-600">Plan
+                  <%= f.select :plan_id, @plans.map { |p| ["#{p.name} (Rs #{number_with_delimiter(p.price)} / #{p.duration_days}d)", p.id] },
+                               { include_blank: 'No plan', selected: a.plan_id },
+                               class: 'mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm' %>
+                </label>
+                <label class="text-xs text-slate-600">Custom price (Rs) — blank = plan price
+                  <%= f.number_field :client_price, value: a.internal_attributes&.dig('client_price'), min: 0,
+                                     placeholder: a.plan&.price, class: 'mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm' %>
+                </label>
+                <label class="text-xs text-slate-600">Plan ends on
+                  <%= f.date_field :plan_ends_at, value: a.plan_ends_at&.in_time_zone(Plan::TIMEZONE)&.to_date,
+                                   class: 'mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm' %>
+                </label>
+                <label class="text-xs text-slate-600">Account status
+                  <%= f.select :status, [['Active', 'active'], ['Suspended (client cannot use)', 'suspended']],
+                               { selected: a.status }, class: 'mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm' %>
+                </label>
+                <label class="text-xs text-slate-600">Client phone / WhatsApp
+                  <%= f.text_field :client_phone, value: c[:phone], class: 'mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm' %>
+                </label>
+                <label class="text-xs text-slate-600 col-span-2">Notes (only you see these)
+                  <%= f.text_field :admin_notes, value: c[:notes], class: 'mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm' %>
+                </label>
+                <div class="flex gap-2">
+                  <%= f.submit 'Save', class: 'rounded-md bg-blue-600 px-4 py-1.5 text-sm text-white hover:bg-blue-700 cursor-pointer' %>
+                  <button type="button" data-edit="<%= a.id %>" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cancel</button>
+                </div>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <p id="client-count" class="mt-2 text-xs text-slate-500"></p>
+</section>
+
+<script>
+  (function () {
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.client-row'));
+    var body = document.getElementById('client-rows');
+    var search = document.getElementById('client-search');
+    var count = document.getElementById('client-count');
+    var filter = 'all';
+    var sortKey = null;
+    var sortDir = 1;
+
+    function editRow(row) { return document.getElementById('edit-' + row.id.replace('client-', '')); }
+
+    function matches(row) {
+      var q = search.value.trim().toLowerCase();
+      if (q && row.dataset.search.indexOf(q) === -1) return false;
+      var s = row.dataset.state;
+      if (filter === 'paid') return s === 'active' || s === 'expiring';
+      if (filter === 'inactive') return row.dataset.inactive === 'true';
+      return filter === 'all' || s === filter;
+    }
+
+    function render() {
+      var shown = 0;
+      rows.forEach(function (row) {
+        var ok = matches(row);
+        row.classList.toggle('hidden', !ok);
+        if (!ok) editRow(row).classList.add('hidden');
+        if (ok) shown += 1;
+      });
+      count.textContent = shown + ' of ' + rows.length + ' clients';
+      document.querySelectorAll('.client-filter').forEach(function (b) {
+        var on = b.dataset.filter === filter;
+        b.classList.toggle('bg-slate-900', on);
+        b.classList.toggle('text-white', on);
+      });
+    }
+
+    function sortBy(key) {
+      sortDir = sortKey === key ? -sortDir : 1;
+      sortKey = key;
+      var numeric = key !== 'name' && key !== 'plan' && key !== 'state';
+      rows.sort(function (a, b) {
+        var x = a.dataset[key];
+        var y = b.dataset[key];
+        if (numeric) return (Number(x) - Number(y)) * sortDir;
+        return x.localeCompare(y) * sortDir;
+      });
+      rows.forEach(function (row) { body.appendChild(row); body.appendChild(editRow(row)); });
+      document.querySelectorAll('.sort-arrow').forEach(function (s) { s.textContent = ''; });
+      document.querySelector('[data-sort="' + key + '"] .sort-arrow').textContent = sortDir === 1 ? '▲' : '▼';
+    }
+
+    search.addEventListener('input', render);
+    document.querySelectorAll('[data-filter]').forEach(function (b) {
+      b.addEventListener('click', function () { filter = b.dataset.filter; render(); });
+    });
+    document.querySelectorAll('[data-filter-card]').forEach(function (b) {
+      b.addEventListener('click', function () { filter = b.dataset.filterCard; render(); });
+    });
+    document.querySelectorAll('[data-sort]').forEach(function (th) {
+      th.addEventListener('click', function () { sortBy(th.dataset.sort); });
+    });
+    document.querySelectorAll('[data-edit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.getElementById('edit-' + b.dataset.edit).classList.toggle('hidden');
+      });
+    });
+    render();
+  })();
+</script>
