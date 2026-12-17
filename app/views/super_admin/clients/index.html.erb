@@ -54,7 +54,7 @@
     <input id="client-search" type="search" placeholder="Search name, email, number…"
            class="flex-1 min-w-[200px] rounded-md border border-slate-300 px-3 py-2 text-sm" />
     <% [['all', 'All'], ['paid', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'],
-        ['no_plan', 'No plan'], ['suspended', 'Suspended'], ['inactive', 'No messages 7 days']].each do |key, label| %>
+        ['no_plan', 'No plan'], ['suspended', 'Suspended'], ['inactive', 'No messages 7 days'], ['pinned', '📌 Pinned']].each do |key, label| %>
       <button type="button" data-filter="<%= key %>"
               class="client-filter rounded-full border border-slate-300 px-3 py-1 text-xs text-slate-700"><%= label %></button>
     <% end %>
@@ -79,6 +79,7 @@
               data-search="<%= [a.name, c[:owner]&.name, c[:owner]&.email, c[:phone], *c[:numbers], a.id].compact.join(' ').downcase %>"
               data-state="<%= c[:state] %>"
               data-inactive="<%= c[:messages_week].zero? %>"
+              data-pinned="<%= c[:pinned] %>"
               data-name="<%= a.name.downcase %>"
               data-plan="<%= a.plan&.name.to_s.downcase %>"
               data-price="<%= c[:price].to_i %>"
@@ -117,7 +118,10 @@
             </td>
             <td class="px-3 py-2 whitespace-nowrap"><%= c[:ai_used] %><%= " / #{c[:ai_limit]}" if c[:ai_limit].present? %></td>
             <td class="px-3 py-2 whitespace-nowrap text-xs text-slate-600"><%= a.created_at.strftime('%d %b %Y') %></td>
-            <td class="px-3 py-2 whitespace-nowrap">
+            <td class="px-3 py-2 whitespace-nowrap flex gap-1">
+              <%= button_to (c[:pinned] ? '📌 Unpin' : '📌 Pin'), super_admin_pin_client_path(a), method: :patch,
+                            title: 'Keep this client on the dashboard watchlist',
+                            class: "rounded-md border px-2.5 py-1 text-xs #{c[:pinned] ? 'border-amber-400 bg-amber-50 text-amber-800' : 'border-slate-300 hover:bg-slate-100'}" %>
               <button type="button" data-edit="<%= a.id %>" class="rounded-md border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100">Edit</button>
             </td>
           </tr>
@@ -180,6 +184,7 @@
       var s = row.dataset.state;
       if (filter === 'paid') return s === 'active' || s === 'expiring';
       if (filter === 'inactive') return row.dataset.inactive === 'true';
+      if (filter === 'pinned') return row.dataset.pinned === 'true';
       return filter === 'all' || s === filter;
     }
 

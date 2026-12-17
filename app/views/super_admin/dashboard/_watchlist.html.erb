@@ -1,0 +1,85 @@
+<%
+  badge = {
+    'active' => ['Active', 'bg-green-100 text-green-800'],
+    'expiring' => ['Expiring soon', 'bg-amber-100 text-amber-800'],
+    'expired' => ['Expired', 'bg-red-100 text-red-700'],
+    'suspended' => ['Suspended', 'bg-slate-200 text-slate-700'],
+    'no_plan' => ['No plan', 'bg-blue-50 text-blue-700']
+  }
+%>
+<section class="mx-6 mt-6 mb-2 rounded-lg border border-slate-200 bg-white">
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+    <div>
+      <h2 class="text-base font-semibold text-slate-900">Watchlist</h2>
+      <p class="text-xs text-slate-500">Clients you pinned 📌, plus any plan ending in the next 7 days.</p>
+    </div>
+    <%= link_to 'Open all clients →', super_admin_clients_path, class: 'text-sm text-blue-600 hover:underline' %>
+  </div>
+
+  <% if rows.empty? %>
+    <p class="px-4 py-6 text-sm text-slate-500">
+      Nothing here yet. Open <%= link_to 'Clients', super_admin_clients_path, class: 'text-blue-600 hover:underline' %>
+      and press 📌 on any client to keep it on this page.
+    </p>
+  <% else %>
+    <div class="overflow-x-auto">
+      <table class="min-w-[900px] w-full text-sm">
+        <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-2 font-medium">Client</th>
+            <th class="px-3 py-2 font-medium">Status</th>
+            <th class="px-3 py-2 font-medium">Days left</th>
+            <th class="px-3 py-2 font-medium">Plan</th>
+            <th class="px-3 py-2 font-medium">Messages (all time)</th>
+            <th class="px-3 py-2 font-medium">Received (all time)</th>
+            <th class="px-3 py-2 font-medium">Last 7 days</th>
+            <th class="px-3 py-2 font-medium">Last message</th>
+            <th class="px-3 py-2"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% rows.each do |r| %>
+            <% a = r[:account] %>
+            <% label, klass = badge[r[:state]] %>
+            <tr class="border-t border-slate-100 hover:bg-slate-50">
+              <td class="px-4 py-2">
+                <%= link_to a.name, super_admin_clients_path(anchor: "client-#{a.id}"), class: 'font-medium text-slate-900 hover:underline' %>
+                <div class="text-xs text-slate-500">#<%= a.id %><%= ' · 📌 pinned' if r[:pinned] %></div>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap"><span class="rounded-full px-2 py-0.5 text-xs <%= klass %>"><%= label %></span></td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                <% if r[:days_left].nil? %>
+                  <span class="text-slate-400">—</span>
+                <% elsif r[:days_left] < 0 %>
+                  <span class="font-semibold text-red-600">Ended <%= -r[:days_left] %> days ago</span>
+                <% else %>
+                  <span class="font-semibold <%= r[:days_left] <= 7 ? 'text-amber-600' : 'text-slate-900' %>"><%= r[:days_left] %> days</span>
+                <% end %>
+                <% if a.plan_ends_at %><div class="text-xs text-slate-500"><%= a.plan_ends_at.in_time_zone(Plan::TIMEZONE).strftime('%d %b %Y') %></div><% end %>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                <%= a.plan&.name || '—' %>
+                <% if r[:price].present? %><div class="text-xs text-slate-500">Rs <%= number_with_delimiter(r[:price]) %></div><% end %>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap"><%= number_with_delimiter(r[:total]) %></td>
+              <td class="px-3 py-2 whitespace-nowrap"><%= number_with_delimiter(r[:received]) %></td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                <%= number_with_delimiter(r[:week_total]) %> total
+                <div class="text-xs text-slate-500"><%= number_with_delimiter(r[:week_received]) %> received</div>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap text-xs text-slate-600">
+                <%= r[:last_message] ? "#{time_ago_in_words(r[:last_message])} ago" : 'never' %>
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                <% if r[:pinned] %>
+                  <%= button_to 'Unpin', super_admin_pin_client_path(a), method: :patch,
+                                class: 'rounded-md border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100' %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</section>

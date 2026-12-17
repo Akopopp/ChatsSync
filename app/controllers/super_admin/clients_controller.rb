@@ -26,6 +26,15 @@ class SuperAdmin::ClientsController < SuperAdmin::ApplicationController
     end
   end
 
+  # Keeps a client on the dashboard watchlist whatever its status
+  def pin
+    account = Account.find(params[:id])
+    pinned = account.internal_attributes['admin_pinned'] != true
+    account.update!(internal_attributes: account.internal_attributes.merge('admin_pinned' => pinned))
+    redirect_back fallback_location: super_admin_clients_path,
+                  notice: "#{account.name} #{pinned ? 'pinned to' : 'removed from'} the dashboard"
+  end
+
   private
 
   def client_row(account)
@@ -33,6 +42,7 @@ class SuperAdmin::ClientsController < SuperAdmin::ApplicationController
     price = info['client_price'] || account.plan&.price
     {
       account: account,
+      pinned: info['admin_pinned'] == true,
       owner: owners[account.id],
       numbers: whatsapp_numbers[account.id] || [],
       price: price,
