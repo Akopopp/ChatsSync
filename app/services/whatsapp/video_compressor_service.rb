@@ -15,6 +15,7 @@ class Whatsapp::VideoCompressorService
     attachment.file.open do |source|
       info = probe(source.path)
       return true if ready_as_is?(info)
+      return remux(source.path) if codecs_ok?(info) && info[:size] <= MAX_BYTES
 
       video_kbps = video_budget_kbps(info)
       return false if video_kbps < MIN_VIDEO_KBPS
@@ -33,15 +34,32 @@ class Whatsapp::VideoCompressorService
     {
       duration: json.dig('format', 'duration').to_f,
       size: json.dig('format', 'size').to_i,
-      mp4: json.dig('format', 'format_name').to_s.include?('mp4'),
       video_codec: streams.find { |s| s['codec_type'] == 'video' }&.dig('codec_name'),
       audio_codec: streams.find { |s| s['codec_type'] == 'audio' }&.dig('codec_name'),
       audio: streams.any? { |s| s['codec_type'] == 'audio' }
     }
   end
 
+  # ffprobe reports MOV as "mov,mp4,...", so the stored content type decides: WhatsApp rejects video/quicktime.
   def ready_as_is?(info)
-    info[:size] <= MAX_BYTES && info[:mp4] && info[:video_codec] == 'h264' && (!info[:audio] || info[:audio_codec] == 'aac')
+    info[:size] <= MAX_BYTES && attachment.file.content_type == 'video/mp4' && codecs_ok?(info)
+  end
+
+  def codecs_ok?(info)
+    info[:video_codec] == 'h264' && (!info[:audio] || info[:audio_codec] == 'aac')
+  end
+
+  # Same streams in an MP4 container: no re-encode, no quality loss.
+  def remux(source_path)
+    Tempfile.create(['whatsapp_video', '.mp4']) do |output|
+      _out, err, status = Open3.capture3('ffmpeg', '-y', '-v', 'error', '-i', source_path, '-map', '0:v:0', '-map', '0:a:0?',
+                                         '-c', 'copy', '-movflags', '+faststart', output.path)
+      Rails.logger.error("WhatsApp video remux failed: #{err}") unless status.success?
+      return false unless status.success?
+
+      replace_file(output.path)
+      true
+    end
   end
 
   def video_budget_kbps(info)
