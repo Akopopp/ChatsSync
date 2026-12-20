@@ -1662,8 +1662,7 @@ const useTemplate = t => {
   );
   const text = (body && body.text) || t.name || '';
 
-  const windowOpen = currentChat.value?.can_reply !== false;
-  if (windowOpen && tplIsPlain(t)) {
+  if (windowOpen.value && tplIsPlain(t)) {
     draft.value = text;
     return;
   }
@@ -2495,7 +2494,6 @@ const isArchived = c =>
    guzar gaye — ab sirf approved template ja sakta hai.
    (Free entry point ki 72 ghante wali riayat sirf PAISON par asar
    daalti hai, is 24-ghante ke qaide par nahi.) */
-const windowOpen = computed(() => currentChat.value?.can_reply !== false);
 const lastInAt = computed(() => {
   const list = messages.value || [];
   for (let i = list.length - 1; i >= 0; i -= 1) {
@@ -2503,6 +2501,14 @@ const lastInAt = computed(() => {
   }
   return null;
 });
+/* can_reply kabhi purana reh jata hai (template ke baad customer ka
+   jawab aa gaya, magar patti band hi dikhti rahi). Customer ka aakhri
+   message 24 ghante ke andar ho to window khuli maano. */
+const windowOpen = computed(
+  () =>
+    currentChat.value?.can_reply !== false ||
+    (!!lastInAt.value && Date.now() / 1000 - Number(lastInAt.value) < 86400)
+);
 const windowLeft = computed(() => {
   if (!windowOpen.value || !lastInAt.value) return '';
   const left = 86400 - (Date.now() / 1000 - Number(lastInAt.value));
