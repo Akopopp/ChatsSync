@@ -95,12 +95,12 @@ class Whatsapp::TemplateProcessorService
   # Meta reads the media type from the file name, so keep the sample's extension.
   def upload_media(url)
     path = Rails.root.join('tmp', "whatsapp_template_media_#{SecureRandom.hex(6)}#{File.extname(URI(url).path)}").to_s
-    file = Down.download(url, destination: path)
+    Down.download(url, destination: path)
     response = HTTParty.post(
       "#{ENV.fetch('WHATSAPP_CLOUD_BASE_URL', 'https://graph.facebook.com')}/v13.0/#{channel.provider_config['phone_number_id']}/media",
       headers: { 'Authorization' => "Bearer #{channel.provider_config['api_key']}" },
       multipart: true,
-      body: { messaging_product: 'whatsapp', type: file.content_type, file: File.open(path) }
+      body: { messaging_product: 'whatsapp', type: Rack::Mime.mime_type(File.extname(path)), file: File.open(path) }
     )
     Rails.logger.error("WhatsApp template media upload failed: #{response.body}") unless response.success?
     response.parsed_response['id']
