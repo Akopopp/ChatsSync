@@ -58,6 +58,8 @@ class Whatsapp::TemplateProcessorService
   end
 
   def build_header_params(header_data)
+    return [{ type: header_data['media_type'], header_data['media_type'] => { id: header_data['media_id'] } }] if header_data['media_id']
+
     header_params = []
     header_data.each do |key, value|
       next if value.blank?
@@ -74,13 +76,30 @@ class Whatsapp::TemplateProcessorService
   end
 
   # A media header (image/video/document) must always carry its media. When the sender
-  # didn't pick one, reuse the sample Meta stored with the approved template.
+  # didn't pick one, reuse the sample stored with the approved template. Meta won't
+  # fetch its own sample link (403), so we download it and upload it as WhatsApp media.
   def example_media_header(template)
     header = template['components']&.find { |c| c['type'] == 'HEADER' }
     return if header.blank? || %w[IMAGE VIDEO DOCUMENT].exclude?(header['format'])
 
     url = header.dig('example', 'header_handle', 0)
-    { 'media_url' => url, 'media_type' => header['format'].downcase } if url.present?
+    media_id = url.present? && channel.provider == 'whatsapp_cloud' && uploaded_media_id(url)
+    { 'media_id' => media_id, 'media_type' => header['format'].downcase } if media_id
+  end
+
+  def uploaded_media_id(url)
+    cache_key = "whatsapp_template_media/#{channel.id}/#{Digest::SHA1.hexdigest(URI(url).path)}"
+    Rails.cache.fetch(cache_key, expires_in: 20.days, skip_nil: true) do
+      file = Down.download(url)
+      response = HTTParty.post(
+        "#{ENV.fetch('WHATSAPP_CLOUD_BASE_URL', 'https://graph.facebook.com')}/v13.0/#{channel.provider_config['phone_number_id']}/media",
+        headers: { 'Authorization' => "Bearer #{channel.provider_config['api_key']}" },
+        multipart: true,
+        body: { messaging_product: 'whatsapp', type: file.content_type, file: file }
+      )
+      Rails.logger.error("WhatsApp template media upload failed: #{response.body}") unless response.success?
+      response.parsed_response['id']
+    end
   end
 
   def media_url_with_type?(key, header_data)
