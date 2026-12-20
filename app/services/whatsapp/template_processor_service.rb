@@ -84,7 +84,20 @@ class Whatsapp::TemplateProcessorService
 
     url = header.dig('example', 'header_handle', 0)
     media_id = url.present? && channel.provider == 'whatsapp_cloud' && uploaded_media_id(url)
-    { 'media_id' => media_id, 'media_type' => header['format'].downcase } if media_id
+    return unless media_id
+
+    show_media_in_chat(url, header['format'].downcase)
+    { 'media_id' => media_id, 'media_type' => header['format'].downcase }
+  end
+
+  # The template goes out with its media, so show that media on the message in the chat too.
+  def show_media_in_chat(url, media_type)
+    return if message.blank? || message.attachments.exists?
+
+    message.attachments.create!(account_id: message.account_id, file_type: media_type == 'document' ? :file : media_type,
+                                file: { io: Down.download(url), filename: File.basename(URI(url).path) })
+  rescue StandardError => e
+    Rails.logger.error("WhatsApp template media preview failed: #{e.message}")
   end
 
   def uploaded_media_id(url)
