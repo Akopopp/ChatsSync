@@ -92,20 +92,27 @@ class Whatsapp::TemplateProcessorService
     Rails.cache.fetch(cache_key, expires_in: 20.days, skip_nil: true) { upload_media(url) }
   end
 
-  # Meta reads the media type from the file name, so keep the sample's extension.
+  # HTTParty's multipart body is rejected by the media endpoint ("file is required"); Net::HTTP's form works.
   def upload_media(url)
-    path = Rails.root.join('tmp', "whatsapp_template_media_#{SecureRandom.hex(6)}#{File.extname(URI(url).path)}").to_s
+    ext = File.extname(URI(url).path)
+    path = Rails.root.join('tmp', "whatsapp_template_media_#{SecureRandom.hex(6)}#{ext}").to_s
     Down.download(url, destination: path)
-    response = HTTParty.post(
-      "#{ENV.fetch('WHATSAPP_CLOUD_BASE_URL', 'https://graph.facebook.com')}/v13.0/#{channel.provider_config['phone_number_id']}/media",
-      headers: { 'Authorization' => "Bearer #{channel.provider_config['api_key']}" },
-      multipart: true,
-      body: { messaging_product: 'whatsapp', type: Rack::Mime.mime_type(File.extname(path)), file: File.open(path) }
-    )
-    Rails.logger.error("WhatsApp template media upload failed: #{response.body}") unless response.success?
-    response.parsed_response['id']
+    uri = URI("#{ENV.fetch('WHATSAPP_CLOUD_BASE_URL', 'https://graph.facebook.com')}/v13.0/#{channel.provider_config['phone_number_id']}/media")
+    response = post_media(uri, path, Rack::Mime.mime_type(ext))
+    Rails.logger.error("WhatsApp template media upload failed: #{response.body}") unless response.is_a?(Net::HTTPSuccess)
+    JSON.parse(response.body)['id']
   ensure
     FileUtils.rm_f(path) if path
+  end
+
+  def post_media(uri, path, mime)
+    File.open(path) do |file|
+      request = Net::HTTP::Post.new(uri)
+      request['Authorization'] = "Bearer #{channel.provider_config['api_key']}"
+      request.set_form([['messaging_product', 'whatsapp'], ['type', mime],
+                        ['file', file, { filename: File.basename(path), content_type: mime }]], 'multipart/form-data')
+      Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https') { |http| http.request(request) }
+    end
   end
 
   def media_url_with_type?(key, header_data)
