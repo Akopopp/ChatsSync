@@ -41,7 +41,7 @@ class Whatsapp::TemplateProcessorService
     processed_params ||= template_params['processed_params']
     components = []
 
-    components.concat(process_header_components(processed_params))
+    components.concat(process_header_components(processed_params, template))
     components.concat(process_body_components(processed_params, template))
     components.concat(process_footer_components(processed_params))
     components.concat(process_button_components(processed_params))
@@ -49,10 +49,11 @@ class Whatsapp::TemplateProcessorService
     @template_params = components
   end
 
-  def process_header_components(processed_params)
-    return [] if processed_params['header'].blank?
+  def process_header_components(processed_params, template)
+    header_data = processed_params['header'].presence || example_media_header(template)
+    return [] if header_data.blank?
 
-    header_params = build_header_params(processed_params['header'])
+    header_params = build_header_params(header_data)
     header_params.present? ? [{ type: 'header', parameters: header_params }] : []
   end
 
@@ -70,6 +71,16 @@ class Whatsapp::TemplateProcessorService
       end
     end
     header_params
+  end
+
+  # A media header (image/video/document) must always carry its media. When the sender
+  # didn't pick one, reuse the sample Meta stored with the approved template.
+  def example_media_header(template)
+    header = template['components']&.find { |c| c['type'] == 'HEADER' }
+    return if header.blank? || %w[IMAGE VIDEO DOCUMENT].exclude?(header['format'])
+
+    url = header.dig('example', 'header_handle', 0)
+    { 'media_url' => url, 'media_type' => header['format'].downcase } if url.present?
   end
 
   def media_url_with_type?(key, header_data)
