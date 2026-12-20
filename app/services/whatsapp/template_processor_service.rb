@@ -89,17 +89,23 @@ class Whatsapp::TemplateProcessorService
 
   def uploaded_media_id(url)
     cache_key = "whatsapp_template_media/#{channel.id}/#{Digest::SHA1.hexdigest(URI(url).path)}"
-    Rails.cache.fetch(cache_key, expires_in: 20.days, skip_nil: true) do
-      file = Down.download(url)
-      response = HTTParty.post(
-        "#{ENV.fetch('WHATSAPP_CLOUD_BASE_URL', 'https://graph.facebook.com')}/v13.0/#{channel.provider_config['phone_number_id']}/media",
-        headers: { 'Authorization' => "Bearer #{channel.provider_config['api_key']}" },
-        multipart: true,
-        body: { messaging_product: 'whatsapp', type: file.content_type, file: file }
-      )
-      Rails.logger.error("WhatsApp template media upload failed: #{response.body}") unless response.success?
-      response.parsed_response['id']
-    end
+    Rails.cache.fetch(cache_key, expires_in: 20.days, skip_nil: true) { upload_media(url) }
+  end
+
+  # Meta reads the media type from the file name, so keep the sample's extension.
+  def upload_media(url)
+    path = Rails.root.join('tmp', "whatsapp_template_media_#{SecureRandom.hex(6)}#{File.extname(URI(url).path)}").to_s
+    file = Down.download(url, destination: path)
+    response = HTTParty.post(
+      "#{ENV.fetch('WHATSAPP_CLOUD_BASE_URL', 'https://graph.facebook.com')}/v13.0/#{channel.provider_config['phone_number_id']}/media",
+      headers: { 'Authorization' => "Bearer #{channel.provider_config['api_key']}" },
+      multipart: true,
+      body: { messaging_product: 'whatsapp', type: file.content_type, file: File.open(path) }
+    )
+    Rails.logger.error("WhatsApp template media upload failed: #{response.body}") unless response.success?
+    response.parsed_response['id']
+  ensure
+    FileUtils.rm_f(path) if path
   end
 
   def media_url_with_type?(key, header_data)
